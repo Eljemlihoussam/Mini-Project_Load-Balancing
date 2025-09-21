@@ -1,0 +1,239 @@
+# 🔄 Système de Load Balancing avec ASP.NET Core
+
+Un système complet de répartition de charge avec un Gateway/Proxy qui distribue automatiquement le trafic entre plusieurs APIs backend.
+
+## 📁 Structure du Projet
+
+```
+LoadBalancingSystem/
+├── LoadBalancingSystem.sln          # Solution principale
+├── Gateway/                         # 🚪 Point d'entrée (Port 5000)
+│   ├── Program.cs                   # Logic du proxy
+│   └── Gateway.csproj
+├── API1/                           # 🔵 Premier service backend
+│   ├── Program.cs                   # API sur port 5001
+│   └── API1.csproj
+└── API2/                           # 🔴 Deuxième service backend
+    ├── Program.cs                   # API sur port 5002
+    └── API2.csproj
+```
+
+## 🎯 Fonctionnement
+
+### Flux des Requêtes
+```
+Client → Gateway (5000) → API1 (5001) ou API2 (5002)
+                      ↘     ↙
+                    Load Balancer
+```
+
+### Algorithme de Répartition
+- **Round-Robin** : Alterne automatiquement entre API1 et API2
+- **Équilibrage** : Chaque requête est dirigée vers le serveur suivant
+- **Transparence** : Le client ne voit qu'une seule adresse (Gateway)
+
+## 🚀 Installation et Lancement
+
+### 1. Prérequis
+- .NET 8.0 SDK
+- Visual Studio Code ou Visual Studio
+
+### 2. Lancer le Système
+
+#### Option A: Lancement Automatique (Recommandé)
+```bash
+# Dans le dossier racine
+dotnet build
+```
+
+Puis ouvrir **3 terminaux** :
+
+```bash
+# Terminal 1 - API1
+cd API1
+dotnet run
+
+# Terminal 2 - API2
+cd API2  
+dotnet run
+
+# Terminal 3 - Gateway
+cd Gateway
+dotnet run
+```
+
+#### Option B: Avec Visual Studio
+1. Ouvrir `LoadBalancingSystem.sln`
+2. Configurer Multiple Startup Projects
+3. Lancer tous les projets
+
+### 3. Vérification du Fonctionnement
+
+```bash
+# Tester le load balancing
+curl http://localhost:5000/
+
+# Vous verrez alternativement :
+# [Gateway] Réponse depuis API 1
+# [Gateway] Réponse depuis API 2
+```
+
+## 🔧 Configuration
+
+### Ports par Défaut
+- **Gateway** : `http://localhost:5000`
+- **API1** : `http://localhost:5001` 
+- **API2** : `http://localhost:5002`
+
+### Modifier les Serveurs Backend
+Dans `Gateway/Program.cs`, ligne 7-8 :
+```csharp
+var servers = new[] 
+{ 
+    "http://localhost:5001",  // API1
+    "http://localhost:5002",  // API2
+    "http://localhost:5003",  // Ajouter API3 ici
+};
+```
+
+## 📊 Monitoring et Logs
+
+### Logs du Gateway
+Le Gateway affiche chaque redirection :
+```
+Redirection vers: http://localhost:5001/
+Redirection vers: http://localhost:5002/
+Redirection vers: http://localhost:5001/
+```
+
+### Endpoints de Test
+- `GET http://localhost:5000/` - Test basic
+- `GET http://localhost:5000/health` - Vérification santé
+- `GET http://localhost:5000/api/test` - Test API
+
+## ⚡ Avantages du Système
+
+### 1. **Haute Disponibilité**
+- Si API1 tombe → Le trafic continue vers API2
+- Redondance automatique
+
+### 2. **Scalabilité Horizontale**  
+- Ajout facile de nouveaux serveurs
+- Distribution automatique de la charge
+
+### 3. **Performance**
+- 2 serveurs = 2x plus de capacité
+- Temps de réponse réduits
+
+### 4. **Maintenance Sans Interruption**
+- Arrêter API1 → API2 continue de servir
+- Mettre à jour → Redémarrer → Aucune coupure
+
+## 🔍 Tests et Validation
+
+### Test Load Balancing
+```bash
+# Script de test automatisé
+for i in {1..10}; do
+    curl http://localhost:5000/
+    echo ""
+done
+```
+
+**Résultat Attendu** :
+```
+[Gateway] Réponse depuis API 1
+[Gateway] Réponse depuis API 2  
+[Gateway] Réponse depuis API 1
+[Gateway] Réponse depuis API 2
+```
+
+### Test de Panne
+1. Lancer Gateway + API1 + API2
+2. Arrêter API1 (`Ctrl+C`)
+3. Les requêtes continuent vers API2
+4. Relancer API1 → Reprend la distribution
+
+## 🛠️ Personnalisation
+
+### Ajouter une API3
+1. **Créer le projet** :
+```bash
+dotnet new web -n API3
+```
+
+2. **Modifier Program.cs** :
+```csharp
+app.MapGet("/", () => "Réponse depuis API 3");
+app.Run("http://localhost:5003");
+```
+
+3. **Ajouter au Gateway** :
+```csharp
+var servers = new[] 
+{ 
+    "http://localhost:5001",
+    "http://localhost:5002", 
+    "http://localhost:5003"  // ← Nouveau
+};
+```
+
+### Algorithmes Alternatifs
+Remplacer le Round-Robin par du Random :
+```csharp
+// Au lieu de currentServerIndex++
+var random = new Random();
+var selectedServer = servers[random.Next(servers.Length)];
+```
+
+## 🚨 Résolution de Problèmes
+
+### Erreur "Port déjà utilisé"
+```bash
+# Changer les ports dans chaque Program.cs
+app.Run("http://localhost:NOUVEAU_PORT");
+```
+
+### Erreur de Connexion Backend
+- Vérifier que les APIs backend sont démarrées
+- Contrôler les logs du Gateway
+- Tester les APIs directement : `curl http://localhost:5001/`
+
+### Performance Lente
+- Augmenter le nombre d'APIs backend
+- Ajouter un cache au niveau Gateway
+- Utiliser `HttpClientFactory` pour les connexions réutilisables
+
+## 📚 Concepts Techniques
+
+### Load Balancing
+- **Round-Robin** : Distribution séquentielle équitable
+- **Health Checks** : Vérification automatique des serveurs
+- **Failover** : Basculement en cas de panne
+
+### Architecture
+- **Gateway Pattern** : Point d'entrée unique
+- **Service Discovery** : Localisation des services
+- **Horizontal Scaling** : Ajout de serveurs vs augmentation puissance
+
+## 🎓 Extensions Possibles
+
+1. **Health Checks Avancés** : Ping automatique des APIs
+2. **Load Balancing Intelligent** : Basé sur la charge CPU
+3. **SSL/HTTPS** : Sécurisation des communications  
+4. **Rate Limiting** : Limitation du nombre de requêtes
+5. **Monitoring Dashboard** : Interface web de supervision
+6. **Docker** : Containerisation du système
+7. **Database** : Persistance des logs et métriques
+
+---
+
+## 👨‍💻 Auteur & Support
+
+**Projet éducatif** - Démonstration des concepts de Load Balancing
+
+Pour questions techniques : Consulter les logs du Gateway et vérifier que tous les services sont démarrés.
+
+---
+
+*Ce système illustre les principes fondamentaux des architectures distribuées et de la répartition de charge utilisés par les grandes plateformes (Netflix, Amazon, Google).*
